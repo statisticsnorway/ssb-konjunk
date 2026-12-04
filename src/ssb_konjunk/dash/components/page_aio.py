@@ -29,6 +29,7 @@ class ReturnData:
 
     header_1: list[str]
     header_2: list[str]
+    header_3: list[str] | None
     res_data: pd.DataFrame
     figure_data: pd.Series | None
     sparkline_data: pd.DataFrame | None
@@ -163,6 +164,7 @@ class AnalyticsPageAIO(html.Div):  # html.Div will be the "parent" component
                                 table.groupby_col,
                                 table.header_1,
                                 table.header_2,
+                                table.header_3,
                                 table.sparkline_data,
                             ),
                             fig=fig,

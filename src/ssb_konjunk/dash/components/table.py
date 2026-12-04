@@ -12,6 +12,7 @@ def generate_custom_table(
     groupby_col: str,
     header_1: list[str] | None = None,
     header_2: list[str] | None = None,
+    header_3: list[str] | None = None,
     sparkline_data: pd.DataFrame | None = None,
     max_rows: int = 100,
     color_last: bool = True,
@@ -29,6 +30,7 @@ def generate_custom_table(
         groupby_col (str): kolonnen tabellen er skal gruperes på.
         header_1 (list[str] | None, optional): Første overskriftsrad. Defaults to None.
         header_2 (list[str] | None, optional): Andre overskriftsrad. Defaults to None.
+        header_2 (list[str] | None, optional): Tredje overskriftsrad. Defaults to None.
         sparkline_data (pd.DataFrame | None, optional): Data for sparklines per rad. Defaults to None.
         max_rows (int, optional): Maksimalt antall rader som vises. Defaults to 100.
         color_last (bool, optional): Om siste kolonne skal ha grønn bakgrunn. Defaults to True.
@@ -86,6 +88,11 @@ def generate_custom_table(
                     (
                         html.Thead(html.Tr([html.Th(col) for col in header_2]))
                         if header_2 is not None
+                        else None
+                    ),
+                    (
+                        html.Thead(html.Tr([html.Th(col) for col in header_3]))
+                        if header_3 is not None
                         else None
                     ),
                     html.Tbody(rows),

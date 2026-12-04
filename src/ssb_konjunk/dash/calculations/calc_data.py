@@ -439,6 +439,7 @@ class DataManager:
         sparkline_data: list[pl.DataFrame] | None,
         header_1: list[str],
         header_2: list[str],
+        header_3: list[str] | None = None,
         num_of_digits: int = 2,
     ) -> ReturnData:
         """A simplefied Returndata that does some usual coputations to keep the calls simpler.
@@ -452,6 +453,7 @@ class DataManager:
             sparkline_data (list[pl.DataFrame] | None): a small line diagram that shows some timeseries data of a given column in every data row.
             header_1 (list[str]): the top row of column names in the data.
             header_2 (list[str]): the second row of column names in the data.
+            header_3 (list[str]): the third row of column names in the data.
             num_of_digits (int): Number of digits to round to.
 
         Returns:
@@ -491,6 +493,7 @@ class DataManager:
         return ReturnData(
             header_1=header_1,
             header_2=header_2,
+            header_3=header_3,
             res_data=result_df,
             figure_data=figure_data_df,
             sparkline_data=sparkline_df,
