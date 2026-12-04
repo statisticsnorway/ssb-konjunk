@@ -20,7 +20,7 @@ class LineageTracker:
     ) -> None:
         """Initialize a new lineage tracker.
 
-        Creates the 'abse' of the dict that is used in the lineage log.
+        Creates the 'base' of the dict that is used in the lineage log.
 
         Args:
             lineage_file: the filelocation of the created lineage log file.
