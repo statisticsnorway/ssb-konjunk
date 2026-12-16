@@ -42,14 +42,15 @@ from dash import Input
 from dash import Output
 from dash import callback
 from dash import html
+from dash import dcc
 
 from .internal.graph_display import GraphDisplay
 from .internal.graph_settings_display import GraphSettingsDisplay
 from .internal.loading_test import load_datasets
 from .internal.series_selector import SeriesSelector
-from .internal.series_settings_display import SeriesSetting
 from .internal.series_settings_display import SeriesSettingsDisplay
 from .internal.tab_selector import TabSelector
+from .internal.store import STORE_ID
 
 
 class GenVis(html.Div):
@@ -74,6 +75,7 @@ class GenVis(html.Div):
             [
                 html.Div(
                     [
+                        dcc.Store(data={}, id=STORE_ID(aio_id)),
                         html.Div(
                             children=[
                                 html.Div(
@@ -133,30 +135,6 @@ class GenVis(html.Div):
             ],
             style={"gap": "10px"},
         )
-
-        @callback(
-            Output(SeriesSelector.ids.store(aio_id), "data"),
-            Input(TabSelector.ids.store(aio_id), "data"),
-        )
-        def update_selected(selected: list[dict[str, str]]):
-            """Move data from the file selector to the series selector."""
-            return selected
-
-        @callback(
-            Output(SeriesSettingsDisplay.ids.store(aio_id), "data"),
-            Input(SeriesSelector.ids.selected_store(aio_id), "data"),
-        )
-        def update_display(selected: list[dict[str, str]]):
-            """Move data from the series selcetor to series settings display."""
-            return selected
-
-        @callback(
-            Output(GraphDisplay.ids.series_store(aio_id), "data"),
-            Input(SeriesSettingsDisplay.ids.settings_store(aio_id), "data"),
-        )
-        def update_graph_series(selected: list[SeriesSetting]):
-            """Moves series settings to the graph display."""
-            return selected
 
         @callback(
             Output(GraphDisplay.ids.settings_store(aio_id), "data"),

@@ -400,7 +400,6 @@ class DataManager:
                 periods, year=latest.year, month=latest.month
             )
         else:
-
             latest = self.periods.get_latest()
             all_periods = self.periods.create_period_range(periods)
 
@@ -625,7 +624,6 @@ class DataManager:
 
         if categorical_columns_filter:
             for column, value in categorical_columns_filter.items():
-
                 if column not in self.categorical_columns:
                     raise ValueError(f"Unknown categorical column: {column}")
 

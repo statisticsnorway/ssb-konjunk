@@ -239,7 +239,7 @@ class DataSource:
             .rolling(
                 index_column=self._date,
                 period=f"{n}mo",
-                offset=f"-{skip+n}mo",
+                offset=f"-{skip + n}mo",
                 closed="right",
                 group_by=self._group,
             )

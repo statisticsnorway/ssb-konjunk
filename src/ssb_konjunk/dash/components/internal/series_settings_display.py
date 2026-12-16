@@ -12,10 +12,12 @@ from dash import Input
 from dash import Output
 from dash import State
 from dash import callback
-from dash import dcc
 from dash import html
+from dash import Patch
 
 from .data_source import GenVisData
+from .store import STORE_ID, DataSelection
+from .store import GlobalState
 from .loading_test import DatasetConfig
 
 
@@ -54,24 +56,6 @@ class SeriesSettingsDisplay(html.Div):
 
     class ids:
         """Generates standardized IDs for the SeriesSettingsDisplay component."""
-
-        @staticmethod
-        def store(aio_id: str) -> dict:
-            """ID for the main store of the SeriesDisplay."""
-            return {
-                "component": "SeriesDisplay",
-                "subcomponent": "store",
-                "aio_id": aio_id,
-            }
-
-        @staticmethod
-        def settings_store(aio_id: str) -> dict:
-            """ID for the settings store of the SeriesDisplay."""
-            return {
-                "component": "SeriesDisplay",
-                "subcomponent": "settings-store",
-                "aio_id": aio_id,
-            }
 
         @staticmethod
         def settings_display(aio_id: str) -> dict:
@@ -115,23 +99,6 @@ class SeriesSettingsDisplay(html.Div):
                 "groupby": groupby,
             }
 
-        @staticmethod
-        def groupby_settings_store(
-            aio_id: str,
-            path: str | Any,
-            dataset: str | Any,
-            col: str | Any,
-        ) -> dict:
-            """ID for a groupby settings component."""
-            return {
-                "component": "SeriesDisplay",
-                "subcomponent": "groupby-settings-store",
-                "aio_id": aio_id,
-                "dataset": dataset,
-                "path": path,
-                "col": col,
-            }
-
     def __init__(
         self, datasets: dict[str, DatasetConfig], aio_id: None | str = None
     ) -> None:
@@ -144,8 +111,6 @@ class SeriesSettingsDisplay(html.Div):
 
         super().__init__(
             children=[
-                dcc.Store(data=[], id=self.ids.store(aio_id)),
-                dcc.Store(data=[], id=self.ids.settings_store(aio_id)),
                 html.Div(id=self.ids.settings_display(aio_id)),
             ],
             style={
@@ -155,136 +120,134 @@ class SeriesSettingsDisplay(html.Div):
 
         @callback(
             Output(self.ids.settings_display(aio_id), "children"),
-            Input(self.ids.store(aio_id), "data"),
-            State(self.ids.settings_store(aio_id), "data"),
+            Input(STORE_ID(aio_id), "data"),
         )
-        def update_display(
-            data: list[dict[str, str]], current_state: list[dict[str, Any]]
-        ):
+        def update_display(data: dict):
+            state = GlobalState.from_dict(data)
             children = []
-            for item in data:
-                dataset = item.get("dataset")
-                path = item.get("path")
-                col = item.get("col")
-
+            for dataset, path, col, item in state:
                 if (dataset is None) or (path is None) or (col is None):
                     continue
 
-                current = {}
-                for state in current_state:
-                    if (
-                        (state is not None)
-                        and (state["dataset"] == dataset)
-                        and (state["path"] == path)
-                        and (state["col"] == col)
-                    ):
-                        current = state
+                current = item or DataSelection(dataset, path, col)
 
                 data_src = datasets.get(dataset)
-                groupby: dict = current.get("groupby_settings", {})
+                groupby: dict = current.groupby_settings
 
-                if data_src:
-                    src = GenVisData(path, data_src.index_col, data_src.index_pattern)
-                    groupby_dropdowns = []
-                    if isinstance(data_src.groupby_col, list):
-                        for groupby_col in data_src.groupby_col:
-                            groupbys = src.get_unique_groupby(groupby_col)
-                            options = create_dropdown_options(groupbys)
-                            groupby_id = self.ids.groupby_settings(
-                                aio_id, path, dataset, col, groupby_col
-                            )
-                            groupby_dropdown = DropdownMultiple(
-                                header=groupby_col,
-                                items=options,  # pyright: ignore
-                                searchable=True,
-                                value=groupby.get(groupby_col),
-                                id=groupby_id,
-                            )
-                            groupby_dropdowns.append(groupby_dropdown)
-
-                    elif data_src.groupby_col is not None:
-                        groupbys = src.get_unique_groupby(data_src.groupby_col)
+                if data_src is None:
+                    continue
+                src = GenVisData(path, data_src.index_col, data_src.index_pattern)
+                groupby_dropdowns = []
+                if isinstance(data_src.groupby_col, list):
+                    for groupby_col in data_src.groupby_col:
+                        groupbys = src.get_unique_groupby(groupby_col)
                         options = create_dropdown_options(groupbys)
                         groupby_id = self.ids.groupby_settings(
-                            aio_id, path, dataset, col, data_src.groupby_col
+                            aio_id, path, dataset, col, groupby_col
                         )
+                        checked_groupby = [
+                            i for i in groupby.get(groupby_col, []) if i is not None
+                        ]
                         groupby_dropdown = DropdownMultiple(
-                            header=data_src.groupby_col,
+                            header=groupby_col,
                             items=options,  # pyright: ignore
                             searchable=True,
-                            value=groupby.get(data_src.groupby_col),
+                            value=checked_groupby,
                             id=groupby_id,
                         )
                         groupby_dropdowns.append(groupby_dropdown)
-                    else:
-                        continue
 
-                    child = html.Div(
-                        children=[
-                            html.P(path),
-                            html.P(col),
-                            dcc.Store(
-                                data=groupby,
-                                id=self.ids.groupby_settings_store(
-                                    aio_id, path, dataset, col
-                                ),
-                            ),
-                            Dropdown(
-                                items=[
-                                    {"title": "None", "id": ""},
-                                    {"title": "pct", "id": "pct"},
-                                    {"title": "ypct", "id": "ypct"},
-                                ],
-                                value=current.get("aggregation", ""),
-                                id=self.ids.aggregation_settings(
-                                    aio_id, path, dataset, col
-                                ),
-                            ),
-                            *groupby_dropdowns,
-                        ],
-                        style={
-                            "border": "1px solid #1A9D49",
-                            "marginBottom": "2px",
-                            "padding": "2px",
-                        },
+                elif data_src.groupby_col is not None:
+                    groupbys = src.get_unique_groupby(data_src.groupby_col)
+                    options = create_dropdown_options(groupbys)
+                    groupby_id = self.ids.groupby_settings(
+                        aio_id, path, dataset, col, data_src.groupby_col
                     )
-                    children.append(child)
+                    checked_groupby = [
+                        i
+                        for i in groupby.get(data_src.groupby_col, [])
+                        if i is not None
+                    ]
+                    groupby_dropdown = DropdownMultiple(
+                        header=data_src.groupby_col,
+                        items=options,  # pyright: ignore
+                        searchable=True,
+                        value=checked_groupby,
+                        id=groupby_id,
+                    )
+                    groupby_dropdowns.append(groupby_dropdown)
+                else:
+                    continue
+
+                child = html.Div(
+                    children=[
+                        html.P(path.split("/")[-1]),
+                        html.P(col),
+                        Dropdown(
+                            items=[
+                                {"title": "None", "id": ""},
+                                {"title": "pct", "id": "pct"},
+                                {"title": "ypct", "id": "ypct"},
+                            ],
+                            value=current.aggregation,
+                            id=self.ids.aggregation_settings(
+                                aio_id, path, dataset, col
+                            ),
+                        ),
+                        *groupby_dropdowns,
+                    ],
+                    style={
+                        "border": "1px solid #1A9D49",
+                        "marginBottom": "2px",
+                        "padding": "2px",
+                    },
+                )
+                children.append(child)
             return children
 
         @callback(
-            Output(
-                self.ids.groupby_settings_store(aio_id, MATCH, MATCH, MATCH), "data"
-            ),
+            Output(STORE_ID(aio_id), "data", allow_duplicate=True),
             Input(self.ids.groupby_settings(aio_id, MATCH, MATCH, MATCH, ALL), "value"),
             Input(self.ids.groupby_settings(aio_id, MATCH, MATCH, MATCH, ALL), "id"),
-            Input(self.ids.aggregation_settings(aio_id, MATCH, MATCH, MATCH), "value"),
+            Input(
+                self.ids.aggregation_settings(aio_id, MATCH, MATCH, MATCH),
+                "value",
+                allow_optional=True,
+            ),
+            State(STORE_ID(aio_id), "data"),
+            prevent_initial_call=True,
         )
         def handle_settings_selection(
             groupbys: list[list[str]] | None,
-            ids: list[dict] | None,
+            ids: list[dict[str, str]] | None,
             aggregation: str | None,
+            current_state: dict | None,
         ):
-            state: dict[str, Any] = {}
+            state = GlobalState.from_dict(current_state)
+            patch = Patch()
 
-            if (ids is None) or (groupbys is None):  # or (aggregation is None):
-                return state
+            if (not ids) or (not groupbys):
+                return patch
 
-            state["dataset"] = ids[0].get("dataset")
-            state["path"] = ids[0].get("path")
-            state["col"] = ids[0].get("col")
-            state["aggregation"] = aggregation
-            state["groupby_settings"] = {}
+            dataset = ids[0].get("dataset")
+            path = ids[0].get("path")
+            col = ids[0].get("col")
+
+            if (dataset is None) or (path is None) or (col is None):
+                return patch
+
+            entry = state.selections.get(dataset) or {}
+            temp = entry.get(path, {}).get(col)
+            if temp is None:
+                return patch
+
+            temp.aggregation = aggregation
 
             if (groupbys is not None) and (ids is not None):
                 for values, _id in zip(groupbys, ids, strict=True):
                     groupby_col = _id.get("groupby")
-                    state["groupby_settings"][groupby_col] = values
-
-            return state
-
-        @callback(
-            Output(self.ids.settings_store(aio_id), "data"),
-            Input(self.ids.groupby_settings_store(aio_id, ALL, ALL, ALL), "data"),
-        )
-        def update_global_store(data: list):
-            return data
+                    if groupby_col is None:
+                        continue
+                    temp.groupby_settings[groupby_col] = values
+            patch[dataset][path][col] = temp.to_dict()
+            return patch

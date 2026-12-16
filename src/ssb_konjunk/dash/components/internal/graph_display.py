@@ -17,6 +17,8 @@ from dash import html
 
 from .data_source import GenVisData
 from .loading_test import DatasetConfig
+from .store import STORE_ID
+from .store import GlobalState
 
 GRAPH_COLORS = [
     "#1A9D49",
@@ -54,15 +56,6 @@ class GraphDisplay(html.Div):
         """Generates standardized IDs for the GraphDisplay component."""
 
         @staticmethod
-        def series_store(aio_id: str) -> dict:
-            """ID for the series store subcomponent."""
-            return {
-                "component": "GraphDisplay",
-                "subcomponent": "series-store",
-                "aio_id": aio_id,
-            }
-
-        @staticmethod
         def settings_store(aio_id: str) -> dict:
             """ID for the settings store subcomponent."""
             return {
@@ -92,7 +85,6 @@ class GraphDisplay(html.Div):
 
         super().__init__(
             children=[
-                dcc.Store(data=[], id=self.ids.series_store(aio_id)),
                 dcc.Store(data=[], id=self.ids.settings_store(aio_id)),
                 html.Div(
                     children=[
@@ -105,20 +97,25 @@ class GraphDisplay(html.Div):
 
         @callback(
             Output(self.ids.graph(aio_id), "figure"),
-            Input(self.ids.series_store(aio_id), "data"),
+            # Input(self.ids.series_store(aio_id), "data"),
+            Input(STORE_ID(aio_id), "data"),
             Input(self.ids.settings_store(aio_id), "data"),
             State(self.ids.graph(aio_id), "figure"),
         )
         def change_graph(
-            series_data: list[dict],
+            # series_data: list[dict],
+            current_state: dict,
             settings: dict[str, str | Literal["none", "discrete"]],
             old_fig: dict,
         ):
-            print(series_data)
+            state = GlobalState.from_dict(current_state)
+
             # Callback that updates the graph based on changed series settings or
             # graph settings
             base_year: str | None = settings.get("base_year")
-            convert_method: Literal["none", "discrete"] = settings.get("convert", "none")  # type: ignore
+            convert_method: Literal["none", "discrete"] = settings.get(
+                "convert", "none"
+            )  # type: ignore
             fig = go.Figure()
             fig.update_layout(
                 template="simple_white",
@@ -129,33 +126,38 @@ class GraphDisplay(html.Div):
             # Cycle for colors to alternative between allowed colors
             GRAPH_CYCLE = cycle(GRAPH_COLORS)
 
-            if series_data is None:
-                return fig
+            # if series_data is None:
+            #    return fig
 
             series = {}
-            for item in series_data:
-                col = item["col"]
-                dataset = item["dataset"]
-                filename = item["path"]
+            for dataset, path, col, data_settings in state:
+                if (
+                    (data_settings is None)
+                    or (path is None)
+                    or (dataset is None)
+                    or (col is None)
+                ):
+                    continue
+
                 # Aggregation settings are optional
-                convert_function = item.get("aggregation", None)
+                convert_function = data_settings.aggregation
                 if convert_function == "":
                     convert_function = None
 
                 # Shortens filepaths for displaying
-                short_filename = "/".join(filename.split("/")[-2:])
+                short_filename = "/".join(path.split("/")[-2:])
                 dataset_config = datasets[dataset]
-                dataset = GenVisData(
-                    filename, dataset_config.index_col, dataset_config.index_pattern
+                dataset_wrapper = GenVisData(
+                    path, dataset_config.index_col, dataset_config.index_pattern
                 )
 
-                data = dataset.data
+                data = dataset_wrapper.data
 
                 if dataset_config.groupby_col is None:
                     groupby_combinations: list[dict[str, Any]] = [{}]
                 else:
-                    groupby_settings: dict[str, list[str] | None] = item.get(
-                        "groupby_settings", {}
+                    groupby_settings: dict[str, list[str]] = (
+                        data_settings.groupby_settings
                     )
                     if any(v is None for _, v in groupby_settings.items()) or (
                         len(groupby_settings) == 0
@@ -163,6 +165,7 @@ class GraphDisplay(html.Div):
                         groupby_combinations = []
                     else:
                         groupby_combinations = list(dict_combinations(groupby_settings))
+
                 for combination in groupby_combinations:
                     subset = data.clone()
                     for key, value in combination.items():
@@ -175,7 +178,7 @@ class GraphDisplay(html.Div):
                         if agg_type is None:
                             agg_type = {}
 
-                        subset = dataset.set_base_year(
+                        subset = dataset_wrapper.set_base_year(
                             subset,
                             base_year.split("-")[0],
                             col,
@@ -198,16 +201,16 @@ class GraphDisplay(html.Div):
 
                     series[series_name] = {"data": subset, "col": col}
 
-            for key, value in series.items():
-                fig.add_trace(
-                    go.Scatter(
-                        x=value["data"][dataset_config.index_col],
-                        y=value["data"][value["col"]],
-                        name=key,
-                        line=dict(color=next(GRAPH_CYCLE)),
-                        mode="lines",
+                for key, value in series.items():
+                    fig.add_trace(
+                        go.Scatter(
+                            x=value["data"][dataset_config.index_col],
+                            y=value["data"][value["col"]],
+                            name=key,
+                            line=dict(color=next(GRAPH_CYCLE)),
+                            mode="lines",
+                        )
                     )
-                )
             # Tries to keep the selected timerange between callbacks
             selected_time_config = {}
             try:

@@ -6,17 +6,18 @@ from ssb_dash_components import Input as SSBInput
 from ssb_dash_components import Tabs
 
 from dash import ALL
+from dash import MATCH
 from dash import Input
 from dash import Output
 from dash import Patch
 from dash import State
 from dash import callback
 from dash import clientside_callback
-from dash import ctx
-from dash import dcc
 from dash import html
+from dash import ctx
 
 from .loading_test import DatasetConfig
+from .store import STORE_ID, GlobalState
 
 
 class TabSelector(html.Div):
@@ -58,15 +59,6 @@ class TabSelector(html.Div):
             }
 
         @staticmethod
-        def store(aio_id: str) -> dict:
-            """ID for the store subcomponent."""
-            return {
-                "component": "TabSelector",
-                "subcomponent": "store",
-                "aio_id": aio_id,
-            }
-
-        @staticmethod
         def search(aio_id: str) -> dict:
             """ID for the input/search subcomponent."""
             return {
@@ -78,7 +70,7 @@ class TabSelector(html.Div):
     def __init__(
         self,
         datasets: dict[str, DatasetConfig],
-        aio_id: None | str = None,
+        aio_id: str,
         height: str = "300px",
     ) -> None:
         """Expects the datasets.
@@ -87,8 +79,6 @@ class TabSelector(html.Div):
         Height can be provided, but the default value works well for most screen sizes.
         """
         # TODO: Replace height with a more sensible setting.
-        if aio_id is None:
-            aio_id = str(uuid.uuid4())
 
         tabs = []
         # Creates the dataset tabs to be displayed.
@@ -98,7 +88,6 @@ class TabSelector(html.Div):
         super().__init__(
             children=[
                 html.H3("Velg filer"),
-                dcc.Store(id=self.ids.store(aio_id), data=[]),
                 SSBInput(placeholder="Søk", type="text", id=self.ids.search(aio_id)),
                 Tabs(
                     id=self.ids.tabs(aio_id),
@@ -142,20 +131,23 @@ class TabSelector(html.Div):
                 return window.dash_clientside.no_update;;
             }
             """,
-            Output(self.ids.checklist_item(aio_id, ALL, ALL), "style"),
+            Output(self.ids.checklist_item(aio_id, MATCH, ALL), "style"),
             Input(self.ids.search(aio_id), "value"),
-            State(self.ids.checklist_item(aio_id, ALL, ALL), "style"),
-            State(self.ids.checklist_item(aio_id, ALL, ALL), "label"),
-            State(self.ids.checklist_item(aio_id, ALL, ALL), "id"),
+            State(self.ids.checklist_item(aio_id, MATCH, ALL), "style"),
+            State(self.ids.checklist_item(aio_id, MATCH, ALL), "label"),
+            State(self.ids.checklist_item(aio_id, MATCH, ALL), "id"),
         )
 
         @callback(
             Output(self.ids.checklist_container(aio_id), "children"),
             Input(self.ids.tabs(aio_id), "active"),
-            State(self.ids.store(aio_id), "data"),
+            # State(self.ids.store(aio_id), "data"),
+            State(STORE_ID(aio_id), "data"),
         )
-        def update_tabs(selected: str, checked_files: list[dict[str, str]]):
+        def update_tabs(selected: str, store):
             # Updates which tabs are displayed in the data selector.
+            state = GlobalState.from_dict(store)
+            checked = state.get(selected) or {}
             dataset_list = datasets.get(selected)
             children = []
             if dataset_list:
@@ -166,7 +158,7 @@ class TabSelector(html.Div):
                             className="TabChecklist",
                             label=file,
                             name=file,
-                            value=any(file == item["path"] for item in checked_files),
+                            value=file in checked,
                             id=self.ids.checklist_item(aio_id, file, str(uuid.uuid4())),
                             style={"display": "flex"},
                         )
@@ -174,46 +166,25 @@ class TabSelector(html.Div):
             return children
 
         @callback(
-            Output(self.ids.store(aio_id), "data"),
+            # Output(self.ids.store(aio_id), "data"),
+            Output(STORE_ID(aio_id), "data", allow_duplicate=True),
+            State(STORE_ID(aio_id), "data"),
             Input(self.ids.checklist_item(aio_id, ALL, ALL), "value"),
             Input(self.ids.checklist_item(aio_id, ALL, ALL), "id"),
             State(self.ids.tabs(aio_id), "active"),
             prevent_initial_call=True,
         )
-        def update_checked(
-            checked: list[bool],
-            ids: list[dict[str, str]],
-            selected_tab: str | None,
-        ):
-            # Callback that updates a store that keeps track of which checkboxes are checked.
-            # This persists the state when the tab selector is rerendered, but not between
-            # refreshes
-
-            triggered = ctx.triggered_id
-
-            # A callback is triggered when checkboxes are first rendered
-            # This is not an interaction and the following code makes sure
-            # we ignore that callback
-            patch_state = Patch()
-            if any(".id" in key for key in ctx.triggered_prop_ids.keys()) or (
-                selected_tab is None
-            ):
-                return patch_state
-
-            # Some filtering logic.
-            if isinstance(triggered, dict):
-                path = triggered.get("path")
-                if path:
-                    for val, item_id in zip(checked, ids, strict=True):
-                        if (item_id is not None) and (item_id["path"] == path):
-                            if not val:
-                                patch_state.remove(
-                                    {"path": path, "dataset": selected_tab}
-                                )
-                            else:
-                                if val:
-                                    patch_state.append(
-                                        {"path": path, "dataset": selected_tab}
-                                    )
-
-            return patch_state
+        def store_test(store: dict, vals: list[dict], ids: list[dict], tabs):
+            patch = Patch()
+            dataset = tabs
+            for _id, val in zip(ids, vals):
+                path = _id.get("path")
+                if (dataset is None) or (path is None):
+                    continue
+                if ctx.triggered_id != _id:
+                    continue
+                if val:
+                    patch[dataset][path] = None
+                else:
+                    del patch[dataset][path]
+            return patch

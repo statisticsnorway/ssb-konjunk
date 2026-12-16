@@ -5,16 +5,17 @@ import polars as pl
 from ssb_dash_components import Accordion
 from ssb_dash_components import Checkbox
 
-from dash import ALL
+from dash import Patch
+from dash import no_update
 from dash import MATCH
 from dash import Input
 from dash import Output
 from dash import State
 from dash import callback
 from dash import ctx
-from dash import dcc
 from dash import html
 
+from .store import STORE_ID, DataSelection, GlobalState
 from .loading_test import DatasetConfig
 
 
@@ -26,24 +27,6 @@ class SeriesSelector(html.Div):
 
     class ids:
         """Generates standardized IDs for the SeriesSelector component."""
-
-        @staticmethod
-        def store(aio_id: str) -> dict:
-            """ID for the main store subcomponent."""
-            return {
-                "component": "SeriesSelector",
-                "subcomponent": "store",
-                "aio_id": aio_id,
-            }
-
-        @staticmethod
-        def selected_store(aio_id: str) -> dict:
-            """ID for the selected_store subcomponent."""
-            return {
-                "component": "SeriesSelector",
-                "subcomponent": "selected_store",
-                "aio_id": aio_id,
-            }
 
         @staticmethod
         def selector_container(aio_id: str) -> dict:
@@ -68,20 +51,6 @@ class SeriesSelector(html.Div):
                 "dataset": dataset,
             }
 
-        @staticmethod
-        def checkbox_store(
-            aio_id: str, path: str | Any, col: str | Any, dataset: str | Any
-        ) -> dict:
-            """ID for a checkbox subcomponent, with dataset and column context."""
-            return {
-                "component": "SeriesSelector",
-                "subcomponent": "checkbox_store",
-                "path": path,
-                "aio_id": aio_id,
-                "col": col,
-                "dataset": dataset,
-            }
-
     def __init__(
         self, datasets: dict[str, DatasetConfig], aio_id: None | str = None
     ) -> None:
@@ -93,110 +62,110 @@ class SeriesSelector(html.Div):
             aio_id = str(uuid.uuid4())
         super().__init__(
             children=[
-                dcc.Store(data=[], id=self.ids.store(aio_id)),
-                dcc.Store(data=[], id=self.ids.selected_store(aio_id)),
                 html.Div(id=self.ids.selector_container(aio_id)),
             ]
         )
 
         @callback(
             Output(self.ids.selector_container(aio_id), "children"),
-            Input(self.ids.store(aio_id), "data"),
-            State(self.ids.selected_store(aio_id), "data"),
+            # Input(self.ids.store(aio_id), "data"),
+            Input(STORE_ID(aio_id), "data"),
         )
-        def update_selector_view(selected: list[dict], current_state: list[dict]):
+        def update_selector_view(selected: dict):
             # Renders the new series selector when selected files change
             # Uses stored state so users dont lose settings already entered
-            children: list[Accordion] = []
+            state = GlobalState.from_dict(selected)
 
-            for item in selected:
-                path: str | None = item.get("path")
-                dataset: str | None = item.get("dataset")
+            children: list[Accordion] = []
+            added = []
+            for dataset, path, _, _ in state:
                 if path is None:
                     continue
 
+                # Loop does not create unique combinations of data, path so have make a guard.
+                if (dataset, path) not in added:
+                    added.append((dataset, path))
+                else:
+                    continue
+
+                entry = state.selections[dataset].get(path) or {}
                 schema = pl.read_parquet_schema(path)
                 cols: list[Checkbox] = []
-                for col, col_type in schema.items():
-                    if col_type.is_numeric():
-                        checkbox_val = any(
-                            (i.get("path") == path)
-                            and (i.get("col") == col)
-                            and (i.get("dataset") == dataset)
-                            for i in current_state
-                        )
+                numeric_cols = [
+                    col for (col, val) in schema.items() if val.is_numeric()
+                ]
+                for num_col in numeric_cols:
+                    checkbox_val = num_col in entry
 
-                        # If only one series we automatically toogle this series
-                        if (
-                            len(
-                                [val for (_, val) in schema.items() if val.is_numeric()]
-                            )
-                            == 1
-                        ):
-                            checkbox_val = True
+                    # If only one series we automatically toogle this series
+                    if len(numeric_cols) == 1:
+                        checkbox_val = True
 
-                        check_box_id = self.ids.checkbox(aio_id, path, col, dataset)
-                        if checkbox_val:
-                            store_val = check_box_id
-                        else:
-                            store_val = None
-                        box = Checkbox(
-                            label=col,
-                            name=col,
-                            value=checkbox_val,
-                            id=check_box_id,
-                        )
-                        cols.append(box)
-                        cols.append(
-                            dcc.Store(
-                                id=self.ids.checkbox_store(aio_id, path, col, dataset),
-                                data=store_val,  # pyright: ignore
-                            )
-                        )
+                    check_box_id = self.ids.checkbox(aio_id, path, num_col, dataset)
+
+                    box = Checkbox(
+                        label=num_col,
+                        name=num_col,
+                        value=checkbox_val,
+                        id=check_box_id,
+                    )
+                    cols.append(box)
+
                 children.append(Accordion(header=path, children=cols))
             return children
 
         @callback(
-            Output(self.ids.checkbox_store(aio_id, MATCH, MATCH, MATCH), "data"),
+            # Output(self.ids.checkbox_store(aio_id, MATCH, MATCH, MATCH), "data"),
+            Output(STORE_ID(aio_id), "data", allow_duplicate=True),
             Input(self.ids.checkbox(aio_id, MATCH, MATCH, MATCH), "value"),
             Input(self.ids.checkbox(aio_id, MATCH, MATCH, MATCH), "id"),
-            State(self.ids.checkbox_store(aio_id, MATCH, MATCH, MATCH), "data"),
-            State(self.ids.store(aio_id), "data"),
+            # State(self.ids.checkbox_store(aio_id, MATCH, MATCH, MATCH), "data"),
+            State(STORE_ID(aio_id), "data"),
+            prevent_initial_call=True,
         )
         def update_checked(
             checked: bool,
             ids: dict[str, str],
             current_state: dict[str, str] | None,
-            files: list[dict[str, str]],
+            # files: list[dict[str, str]],
         ):
             # Reacts to inputs in settings and stores them in a store so the user
             # doesn't lose settings when they add another series.
             # print(checked, ids, current_state, files)
             triggered: None | dict = ctx.triggered_id
 
+            patch = Patch()
+            state = GlobalState.from_dict(current_state)
+
+            dataset = ids.get("dataset")
+            path = ids.get("path")
+            col = ids.get("col")
+
             if not isinstance(triggered, dict):
-                return current_state
-
-            if ids["dataset"] != triggered["dataset"]:
-                return current_state
-
-            if ids["path"] != triggered["path"]:
-                return current_state
-
-            if ids["col"] != triggered["col"]:
-                return current_state
+                return no_update
 
             if ids["aio_id"] != triggered["aio_id"]:
-                return current_state
+                return no_update
 
-            if checked:
-                return ids
-            else:
-                return None
+            if (dataset is None) or (dataset != triggered["dataset"]):
+                return no_update
 
-        @callback(
-            Output(self.ids.selected_store(aio_id), "data"),
-            Input(self.ids.checkbox_store(aio_id, ALL, ALL, ALL), "data"),
-        )
-        def handle_update_selected_store(ids: list):
-            return [item for item in ids if item is not None]
+            if (path is None) or (path != triggered["path"]):
+                return no_update
+
+            if (col is None) or (col != triggered["col"]):
+                return no_update
+
+            entry = state[dataset][path]
+
+            if checked and (col not in entry):
+                patch[dataset][path][col] = DataSelection(
+                    dataset=dataset, path=path, col=col
+                ).to_dict()
+                return patch
+
+            if (col in entry) and (not checked):
+                del patch[dataset][path][col]
+                return patch
+
+            return no_update
