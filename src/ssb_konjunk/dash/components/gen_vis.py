@@ -37,7 +37,7 @@ Example:
 import uuid
 
 from ssb_dash_components import Button
-
+from ssb_dash_components import Accordion
 from dash import Input
 from dash import Output
 from dash import callback
@@ -91,45 +91,25 @@ class GenVis(html.Div):
                                         datasets, aio_id=aio_id, height="200px"
                                     ),
                                 ),
-                            ],
-                        ),
-                        html.Div(
-                            children=[
-                                html.H3("Velg serier"),
                                 html.Div(
-                                    children=[SeriesSelector(datasets, aio_id=aio_id)],
+                                    [
+                                        Accordion(
+                                            header="Velg serier",
+                                            children=[
+                                                SeriesSelector(datasets, aio_id=aio_id)
+                                            ],
+                                        )
+                                    ]
                                 ),
+                                SeriesSettingsDisplay(datasets, aio_id),
                             ],
                         ),
-                        html.Div(
-                            children=[GraphSettingsDisplay(aio_id)],
-                        ),
+                        html.Div([GraphSettingsDisplay(aio_id), GraphDisplay(datasets, aio_id)]),
                     ],
                     style={
                         "display": "grid",
-                        "gridTemplateColumns": "40% 45% 15%",
-                    },
-                ),
-                html.Div(
-                    children=[
-                        html.Div(
-                            html.Div(
-                                children=[
-                                    SeriesSettingsDisplay(datasets, aio_id),
-                                    GraphDisplay(datasets, aio_id),
-                                ],
-                                id="graph-display",
-                                style={
-                                    "height": "100px",
-                                    "width": "100%",
-                                    "display": "grid",
-                                    "gridTemplateColumns": "30% 70%",
-                                },
-                            )
-                        ),
-                    ],
-                    style={
-                        "gap": "30px",
+                        "gridTemplateColumns": "25% 75%",
+                        "gap": "30px"
                     },
                 ),
             ],

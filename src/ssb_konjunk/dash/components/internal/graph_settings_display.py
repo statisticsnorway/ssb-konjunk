@@ -68,37 +68,47 @@ class GraphSettingsDisplay(html.Div):
             children=[
                 html.H3("Innstillinger"),
                 dcc.Store(data={}, id=self.ids.settings_store(aio_id)),
-                Dropdown(
-                    id=self.ids.frequency(aio_id),
-                    header="Velg frekvens",
-                    items=[
-                        {"title": "None", "id": "none"},
-                        {"title": "Daily", "id": "daily"},
-                        {"title": "Weekly", "id": "weekly"},
-                        {"title": "Monthly", "id": "monthly"},
+                html.Div(
+                    children=[
+                        Dropdown(
+                            id=self.ids.frequency(aio_id),
+                            header="Velg frekvens",
+                            items=[
+                                {"title": "None", "id": "none"},
+                                {"title": "Daily", "id": "daily"},
+                                {"title": "Weekly", "id": "weekly"},
+                                {"title": "Monthly", "id": "monthly"},
+                            ],
+                        ),
+                        Dropdown(
+                            id=self.ids.convert_dropdown(aio_id),
+                            header="Velg konvertering",
+                            items=[
+                                {"title": "None", "id": "none"},
+                                {
+                                    "title": "Discrete",
+                                    "id": "discrete",
+                                },  # TODO: Add more options
+                            ],
+                        ),
+                        SSBInput(
+                            id=self.ids.base_year(aio_id),
+                            label="Set base year",
+                            type="month",
+                        ),
                     ],
-                ),
-                Dropdown(
-                    id=self.ids.convert_dropdown(aio_id),
-                    header="Velg konvertering",
-                    items=[
-                        {"title": "None", "id": "none"},
-                        {
-                            "title": "Discrete",
-                            "id": "discrete",
-                        },  # TODO: Add more options
-                    ],
-                ),
-                SSBInput(
-                    id=self.ids.base_year(aio_id),
-                    label="Set base year",
-                    type="month",
+                    style={
+                        "display": "flex",
+                        "flexDirection": "row",
+                        "gap": "10px",
+                    },
                 ),
             ],
             style={
                 "display": "flex",
                 "flexDirection": "column",
                 "gap": "10px",
+                "paddingBottom": "4px"
             },
         )
 

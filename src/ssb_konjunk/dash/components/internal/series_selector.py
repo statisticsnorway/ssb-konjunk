@@ -111,7 +111,7 @@ class SeriesSelector(html.Div):
                     )
                     cols.append(box)
 
-                children.append(Accordion(header=path, children=cols))
+                children.append(Accordion(header=path.split("/")[-1], children=cols))
             return children
 
         @callback(

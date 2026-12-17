@@ -8,7 +8,9 @@ from typing import Literal
 import plotly.graph_objects as go
 import polars as pl
 
-from dash import Input
+from ssb_dash_components import Button
+
+from dash import Input, clientside_callback, no_update
 from dash import Output
 from dash import State
 from dash import callback
@@ -73,6 +75,15 @@ class GraphDisplay(html.Div):
                 "aio_id": aio_id,
             }
 
+        @staticmethod
+        def graph_popout(aio_id: str) -> dict:
+            """ID for the graph subcomponent."""
+            return {
+                "component": "GraphDisplay",
+                "subcomponent": "graph_popout",
+                "aio_id": aio_id,
+            }
+
     def __init__(
         self, datasets: dict[str, DatasetConfig], aio_id: None | str = None
     ) -> None:
@@ -88,15 +99,164 @@ class GraphDisplay(html.Div):
                 dcc.Store(data=[], id=self.ids.settings_store(aio_id)),
                 html.Div(
                     children=[
-                        dcc.Graph(id=self.ids.graph(aio_id)),
+                        html.Div(
+                            children=[
+                                html.Span("Floating Panel"),
+                                html.Button(
+                                    "×",
+                                    id="close-btn",
+                                    type="button",
+                                    style={
+                                        "background": "transparent",
+                                        "border": "1px solid #00824D",
+                                        "fontSize": "18px",
+                                        "lineHeight": "1",
+                                        "cursor": "pointer",
+                                        "padding": "0 4px",
+                                    },
+                                ),
+                            ],
+                            style={
+                                "border-bottom": "1px solid #00824D",
+                                "width": "100%",
+                                "display": "flex",
+                                "alignItems": "center",
+                                "justifyContent": "space-between",
+                                "borderTopLeftRadius": "8px",
+                                "borderTopRightRadius": "8px",
+                                "cursor": "grab",
+                                "userSelect": "none",
+                                "flexShrink": 0,
+                            },
+                            id="popout-nav",
+                        ),
+                        html.Div(
+                            dcc.Graph(
+                                id=self.ids.graph_popout(aio_id), responsive=True
+                            ),
+                            id="popout-content",
+                            style={
+                                "height": "90%",
+                            },
+                        ),
+                        html.Div(
+                            id="resize-handle",
+                            style={
+                                "position": "absolute",
+                                "right": "0",
+                                "bottom": "0",
+                                "width": "16px",
+                                "height": "16px",
+                                "cursor": "nwse-resize",
+                                "background": (
+                                    "linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.6) 50%)"
+                                ),
+                                "borderBottomRightRadius": "8px",
+                            },
+                        ),
                     ],
-                    style={"width": "100%", "height": "100%"},
+                    id="floating-div",
+                    style={
+                        "position": "fixed",
+                        "display": "none",
+                        "top": "100px",
+                        "left": "100px",
+                        "width": "1080px",
+                        "height": "540px",
+                        "boxSizing": "border-box",  # Keeps padding inside width/height math
+                        "padding": "20px",
+                        "backgroundColor": "white",
+                        "borderRadius": "8px",
+                        "boxShadow": "0 4px 12px rgba(0,0,0,0.2)",
+                        "cursor": "grab",
+                        "userSelect": "none",
+                        "overflow": "auto",
+                        "zIndex": 1000,
+                    },
+                ),
+                html.Div(
+                    children=[
+                        html.Div(Button("Popp ut", id="popout-main"), style={"padding-left": "40px"}),
+                        dcc.Graph(id=self.ids.graph(aio_id), responsive=True),
+                    ],
+                    style={"width": "100%", "height": "70vh"},
                 ),
             ]
         )
 
+        clientside_callback(
+            """
+            function(id) {
+        const el = document.getElementById(id);
+        const topbar = document.getElementById("popout-nav");
+        const handle = document.getElementById("resize-handle");
+        if (!el || !topbar || !handle || el.dataset.draggableInitialized) {
+            return window.dash_clientside.no_update;
+        }
+        el.dataset.draggableInitialized = "true";
+
+        const minWidth = 140;
+        const minHeight = 100;
+
+        let isDragging = false;
+        let isResizing = false;
+        let offsetX = 0;
+        let offsetY = 0;
+        let startX = 0;
+        let startY = 0;
+        let startWidth = 0;
+        let startHeight = 0;
+
+        handle.addEventListener("mousedown", function(e) {
+            e.stopPropagation();
+            isResizing = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            const rect = el.getBoundingClientRect();
+            startWidth = rect.width;
+            startHeight = rect.height;
+        });
+
+        topbar.addEventListener("mousedown", function(e) {
+            isDragging = true;
+            const rect = el.getBoundingClientRect();
+            offsetX = e.clientX - rect.left;
+            offsetY = e.clientY - rect.top;
+            topbar.style.cursor = "grabbing";
+        });
+
+        document.addEventListener("mousemove", function(e) {
+            if (isResizing) {
+                const newWidth = Math.max(minWidth, startWidth + (e.clientX - startX));
+                const newHeight = Math.max(minHeight, startHeight + (e.clientY - startY));
+                el.style.width = newWidth + "px";
+                el.style.height = newHeight + "px";
+                return;
+            }
+            if (isDragging) {
+                el.style.left = (e.clientX - offsetX) + "px";
+                el.style.top = (e.clientY - offsetY) + "px";
+            }
+        });
+
+        document.addEventListener("mouseup", function() {
+            isResizing = false;
+            if (isDragging) {
+                isDragging = false;
+                topbar.style.cursor = "grab";
+            }
+        });
+
+        return window.dash_clientside.no_update;
+    }
+    """,
+            Output("floating-div", "data-drag-init"),
+            Input("floating-div", "id"),
+        )
+
         @callback(
             Output(self.ids.graph(aio_id), "figure"),
+            Output(self.ids.graph_popout(aio_id), "figure"),
             # Input(self.ids.series_store(aio_id), "data"),
             Input(STORE_ID(aio_id), "data"),
             Input(self.ids.settings_store(aio_id), "data"),
@@ -257,4 +417,42 @@ class GraphDisplay(html.Div):
                     **selected_time_config,
                 )
             )
-            return fig
+
+            fig.update_layout(
+                legend=dict(
+                    orientation="h",
+                    x=0.5,
+                    y=-0.5,  # Adjust depending on x-axis title/labels
+                    xanchor="center",
+                    yanchor="top",
+                )
+            )
+            return fig, fig
+
+    @callback(
+        Output("floating-div", "style", allow_duplicate=True),
+        Input("popout-main", "n_clicks"),
+        State("floating-div", "style"),
+        prevent_initial_call=True,
+    )
+    def toogle_popout(n_clicks, current_style):
+        if not n_clicks:
+            return no_update
+
+        style = dict(current_style or {})
+        style["display"] = "block" if style.get("display") == "none" else "none"
+        return style
+
+    @callback(
+        Output("floating-div", "style", allow_duplicate=True),
+        Input("close-btn", "n_clicks"),
+        State("floating-div", "style"),
+        prevent_initial_call=True,
+    )
+    def toogle_popout_internal(n_clicks, current_style):
+        if not n_clicks:
+            return no_update
+
+        style = dict(current_style or {})
+        style["display"] = "block" if style.get("display") == "none" else "none"
+        return style

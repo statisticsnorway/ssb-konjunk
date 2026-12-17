@@ -4,6 +4,7 @@ from typing import Any
 from ssb_dash_components import Checkbox
 from ssb_dash_components import Input as SSBInput
 from ssb_dash_components import Tabs
+from ssb_dash_components import Accordion
 
 from dash import ALL
 from dash import MATCH
@@ -87,18 +88,24 @@ class TabSelector(html.Div):
 
         super().__init__(
             children=[
-                html.H3("Velg filer"),
-                SSBInput(placeholder="Søk", type="text", id=self.ids.search(aio_id)),
-                Tabs(
-                    id=self.ids.tabs(aio_id),
-                    items=tabs,
-                    activeOnInit=tabs[0]["title"],
-                    active=tabs[0]["title"],
-                ),
-                html.Div(
-                    id=self.ids.checklist_container(aio_id),
-                    style={"overflowY": "scroll", "height": height},
-                ),
+                Accordion(
+                    header="Velg filer",
+                    children=[
+                        SSBInput(
+                            placeholder="Søk", type="text", id=self.ids.search(aio_id)
+                        ),
+                        Tabs(
+                            id=self.ids.tabs(aio_id),
+                            items=tabs,
+                            activeOnInit=tabs[0]["title"],
+                            active=tabs[0]["title"],
+                        ),
+                        html.Div(
+                            id=self.ids.checklist_container(aio_id),
+                            style={"overflowY": "scroll", "height": height},
+                        ),
+                    ],
+                )
             ],
         )
 
@@ -151,12 +158,12 @@ class TabSelector(html.Div):
             dataset_list = datasets.get(selected)
             children = []
             if dataset_list:
-                files = dataset_list.get_entries()
+                files: list[str] = dataset_list.get_entries()
                 for file in files:
                     children.append(
                         Checkbox(
                             className="TabChecklist",
-                            label=file,
+                            label=file.split("/")[-1],
                             name=file,
                             value=file in checked,
                             id=self.ids.checklist_item(aio_id, file, str(uuid.uuid4())),
