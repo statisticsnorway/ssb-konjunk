@@ -1,6 +1,6 @@
 [project]
 name = "ssb-konjunk"
-version = "3.0.1"
+version = "3.0.2"
 description = "SSB Konjunk 422"
 authors = [
     {name = "Johanne Saxegaard", email = "jox@ssb.no"},
