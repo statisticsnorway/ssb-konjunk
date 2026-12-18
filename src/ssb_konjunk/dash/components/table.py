@@ -16,6 +16,7 @@ def generate_custom_table(
     max_rows: int = 100,
     color_last: bool = True,
     indent_first: bool = True,
+    last_column_color: str = "rgba(0, 130, 77, 0.3)",
 ) -> html.Div:
     """Genererer en tilpasset HTML-tabell med valgfri overskrift og sparklines.
 
@@ -33,6 +34,7 @@ def generate_custom_table(
         max_rows (int, optional): Maksimalt antall rader som vises. Defaults to 100.
         color_last (bool, optional): Om siste kolonne skal ha grønn bakgrunn. Defaults to True.
         indent_first (bool, optional): Om første kolonne skal ha innrykk. Defaults to True.
+        last_column_color (str): Fargen på siste kolonne, automatisk til SSB standar farge, kan gis i hex eller i rgb
 
     Returns:
         html.Div: En Dash HTML-div som inneholder tabellen med eventuelle sparklines.
@@ -50,7 +52,9 @@ def generate_custom_table(
                 style["textAlign"] = "left"
                 style["whiteSpace"] = "pre-wrap"
             if (j == (len(dataframe.columns) - 1)) and color_last:
-                style["backgroundColor"] = "rgba(0, 130, 77, 0.3)"
+                style["backgroundColor"] = last_column_color
+            if j > 0 and val < 0:
+                style["color"] = "red"
             cells.append(html.Td(val, style=style))
 
         if sparkline_data is not None:

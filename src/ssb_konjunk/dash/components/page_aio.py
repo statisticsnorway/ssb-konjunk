@@ -43,6 +43,7 @@ class Tables:
     getter_function: Callable[[str | None, str | None], ReturnData]
     table_header: str
     figure_header: str
+    last_column_color: str = "rgba(0, 130, 77, 0.3)"
 
 
 # All-in-One Components should be suffixed with 'AIO'
@@ -84,6 +85,7 @@ class AnalyticsPageAIO(html.Div):  # html.Div will be the "parent" component
         table_getters: list[Tables],
         get_dropdown_data_function: Callable[[str | None], list[dict[str, str]]],
         aio_id: None | str = None,
+        last_column_color: str = "rgba(0, 130, 77, 0.3)",
     ) -> None:
         """All in one component to define the layout of each table page.
 
@@ -164,6 +166,7 @@ class AnalyticsPageAIO(html.Div):  # html.Div will be the "parent" component
                                 table.header_1,
                                 table.header_2,
                                 table.sparkline_data,
+                                last_column_color=item.last_column_color,
                             ),
                             fig=fig,
                             indirect_num=table.indirect,
