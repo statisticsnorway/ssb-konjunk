@@ -34,6 +34,7 @@ def generate_custom_table(
         max_rows (int, optional): Maksimalt antall rader som vises. Defaults to 100.
         color_last (bool, optional): Om siste kolonne skal ha grønn bakgrunn. Defaults to True.
         indent_first (bool, optional): Om første kolonne skal ha innrykk. Defaults to True.
+        last_column_color (str): Fargen på siste kolonne, automatisk til SSB standar farge, kan gis i hex eller i rgb
 
     Returns:
         html.Div: En Dash HTML-div som inneholder tabellen med eventuelle sparklines.
