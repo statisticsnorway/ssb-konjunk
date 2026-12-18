@@ -52,7 +52,7 @@ def generate_custom_table(
                 style["whiteSpace"] = "pre-wrap"
             if (j == (len(dataframe.columns) - 1)) and color_last:
                 style["backgroundColor"] = last_column_color
-            if j > 0 and val<0:
+            if j > 0 and val < 0:
                 style["color"] = "red"
             cells.append(html.Td(val, style=style))
 
